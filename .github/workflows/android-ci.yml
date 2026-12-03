@@ -23,16 +23,28 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      # Works whether the project sits in the repo root or inside a sub-folder (e.g. TunnelVPN/).
+      # Finds the Gradle project in the repo root or a sub-folder. If the repo only holds a
+      # project .zip (e.g. uploaded from a phone), it is unpacked first.
       - name: Locate the Gradle project
         id: proj
         run: |
-          f=$(find . -maxdepth 3 -name settings.gradle.kts -not -path "*/build/*" | head -n 1)
+          find_project() { find "$1" -maxdepth 3 -name settings.gradle.kts -not -path "*/build/*" | head -n 1; }
+          f=$(find_project .)
           if [ -z "$f" ]; then
-            echo "::error::settings.gradle.kts not found. Upload the whole project to the repository, not only the workflow file."
+            z=$(find . -maxdepth 2 -iname "*.zip" -not -path "./.git/*" | head -n 1)
+            if [ -n "$z" ]; then
+              echo "No project folder found, unpacking $z"
+              mkdir -p _project
+              unzip -q "$z" -d _project
+              f=$(find_project _project)
+            fi
+          fi
+          if [ -z "$f" ]; then
+            echo "::error::settings.gradle.kts not found. Upload the project (or the project .zip) to the repository, not only the workflow file."
             exit 1
           fi
           echo "dir=$(dirname "$f")" >> "$GITHUB_OUTPUT"
+          echo "Using project at $(dirname "$f")"
 
       - uses: actions/setup-java@v5
         with:
